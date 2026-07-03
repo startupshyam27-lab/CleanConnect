@@ -1,0 +1,294 @@
+// This is your Prisma schema file
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// UserRole: WORKER | HOMEOWNER | ADMIN
+// Gender: MALE | FEMALE  
+// SubscriptionStatus: ACTIVE | EXPIRED | CANCELLED
+// BookingStatus: PENDING | ACCEPTED | ON_THE_WAY | COMPLETED | CANCELLED
+// PricingType: HOUR | VISIT | ROOM | FIXED
+
+model User {
+  id            String         @id @default(cuid())
+  phone         String         @unique
+  email         String?        @unique
+  password      String
+  role      String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  worker    Worker?
+  bookings  Booking[]
+  reviews   Review[]
+  favorites Favorite[]
+  reports   Report[]
+  notifications Notification[]
+  homeOwnerLocation HomeOwnerLocation?
+  jobRequests       JobRequest[]
+  
+  @@map("users")
+}
+
+model City {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  areas     Area[]
+  workers   Worker[]
+  
+  @@map("cities")
+}
+
+model Area {
+  id        String   @id @default(cuid())
+  name      String
+  cityId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  city      City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  workers   Worker[]
+  
+  @@unique([name, cityId])
+  @@map("areas")
+}
+
+model Worker {
+  id                 String              @id @default(cuid())
+  userId             String              @unique
+  fullName           String
+  phone              String
+  gender             String
+  profilePhoto       String?
+  cityId             String
+  areaId             String
+  services           String              // JSON string array of service names
+  isVerified         Boolean             @default(false)
+  isSuspended        Boolean             @default(false)
+  
+  // Extra profile information
+  age                Int?
+  govIdUrl           String?
+  selfieUrl          String?
+  experience         Int                 @default(0)
+  languages          String              @default("[\"Hindi\", \"English\"]") // JSON array
+  about              String?
+  pricingType        String              @default("HOUR") // HOUR | VISIT | ROOM | FIXED
+  priceValue         Int                 @default(0)
+  workingHours       String              @default("9:00 AM - 6:00 PM")
+  workingDays        String              @default("[\"Monday\",\"Tuesday\",\"Wednesday\",\"Thursday\",\"Friday\",\"Saturday\"]") // JSON array
+  latitude           Float?
+  longitude          Float?
+  emergencyContact   String?
+  views              Int                 @default(0)
+
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city               City                @relation(fields: [cityId], references: [id])
+  area               Area                @relation(fields: [areaId], references: [id])
+  subscriptions      Subscription[]
+  availability       AvailabilityStatus?
+  bookings           Booking[]
+  reviews            Review[]
+  favorites          Favorite[]
+  reports            Report[]
+  workerLocation     WorkerLocation?
+  acceptedJobs       JobRequest[]
+  
+  @@map("workers")
+}
+
+model SubscriptionPlan {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  durationDays  Int
+  price         Int      // Price in rupees
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  subscriptions Subscription[]
+  
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id          String             @id @default(cuid())
+  workerId    String
+  planId      String
+  status      String             @default("ACTIVE")
+  startDate   DateTime           @default(now())
+  endDate     DateTime
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  worker      Worker             @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  plan        SubscriptionPlan   @relation(fields: [planId], references: [id])
+  
+  @@map("subscriptions")
+}
+
+model AvailabilityStatus {
+  id           String   @id @default(cuid())
+  workerId     String   @unique
+  isAvailable  Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
+
+  worker       Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  
+  @@map("availability_status")
+}
+
+model Booking {
+  id           String   @id @default(cuid())
+  homeownerId  String
+  workerId     String
+  date         String   // YYYY-MM-DD
+  time         String   // HH:MM
+  address      String
+  landmark     String?
+  notes        String?
+  status       String   @default("PENDING") // PENDING | ACCEPTED | ON_THE_WAY | COMPLETED | CANCELLED
+  price        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  homeowner    User     @relation(fields: [homeownerId], references: [id], onDelete: Cascade)
+  worker       Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  review       Review?
+  
+  @@map("bookings")
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  bookingId    String   @unique
+  homeownerId  String
+  workerId     String
+  rating       Int      // 1 to 5
+  comment      String
+  createdAt    DateTime @default(now())
+
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  homeowner    User     @relation(fields: [homeownerId], references: [id], onDelete: Cascade)
+  worker       Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  
+  @@map("reviews")
+}
+
+model Favorite {
+  id           String   @id @default(cuid())
+  homeownerId  String
+  workerId     String
+  createdAt    DateTime @default(now())
+
+  homeowner    User     @relation(fields: [homeownerId], references: [id], onDelete: Cascade)
+  worker       Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  
+  @@unique([homeownerId, workerId])
+  @@map("favorites")
+}
+
+model Report {
+  id           String   @id @default(cuid())
+  reporterId   String
+  workerId     String
+  reason       String   // FAKE_PROFILE | POOR_SERVICE | ABUSE | SPAM | FRAUD | LATE_ARRIVAL
+  details      String
+  status       String   @default("PENDING") // PENDING | RESOLVED
+  createdAt    DateTime @default(now())
+
+  reporter     User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  worker       Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  
+  @@map("reports")
+}
+
+model Notification {
+  id           String   @id @default(cuid())
+  userId       String
+  title        String
+  message      String
+  type         String   // BOOKING | SUBSCRIPTION | VERIFICATION | ANNOUNCEMENT
+  isRead       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("notifications")
+}
+
+model AdminLog {
+  id          String   @id @default(cuid())
+  adminEmail  String
+  action      String
+  targetType  String?  // e.g., "Worker", "Subscription", "City"
+  targetId    String?
+  details     String?
+  createdAt   DateTime @default(now())
+  
+  @@map("admin_logs")
+}
+
+model WorkerLocation {
+  id                 String   @id @default(cuid())
+  workerId           String   @unique
+  latitude           Float
+  longitude          Float
+  accuracy           Float
+  availabilityStatus String   @default("OFF") // ON or OFF
+  updatedAt          DateTime @updatedAt
+
+  worker             Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@map("worker_locations")
+}
+
+model HomeOwnerLocation {
+  id                 String   @id @default(cuid())
+  ownerId            String   @unique
+  latitude           Float
+  longitude          Float
+  accuracy           Float
+  updatedAt          DateTime @updatedAt
+
+  owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("homeowner_locations")
+}
+
+model JobRequest {
+  id                 String   @id @default(cuid())
+  homeownerId        String
+  serviceType        String
+  date               String   // Today, Tomorrow, YYYY-MM-DD
+  time               String   // HH:MM AM/PM
+  duration           String?
+  budget             Int?
+  specialInstructions String?
+  isUrgent           Boolean  @default(false)
+  latitude           Float
+  longitude          Float
+  address            String
+  status             String   @default("NEW") // NEW | ASSIGNED | ON_THE_WAY | ARRIVED | IN_PROGRESS | COMPLETED | CANCELLED
+  acceptedWorkerId   String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  homeowner          User     @relation(fields: [homeownerId], references: [id], onDelete: Cascade)
+  acceptedWorker     Worker?  @relation(fields: [acceptedWorkerId], references: [id])
+  
+  @@map("job_requests")
+}
